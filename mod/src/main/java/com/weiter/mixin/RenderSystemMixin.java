@@ -4,7 +4,7 @@ import com.weiter.GlContext;
 import com.weiter.Interop;
 import com.weiter.Weiter;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.device.GpuDevice;
+import com.mojang.blaze3d.systems.GpuDevice;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

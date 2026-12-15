@@ -2,9 +2,9 @@ package com.weiter;
 
 import com.weiter.mixin.VulkanGpuTextureAccessor;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.vulkan.VulkanDevice;
 import it.unimi.dsi.fastutil.ints.Int2LongOpenHashMap;
 import java.nio.IntBuffer;
 import java.nio.LongBuffer;

@@ -2,10 +2,10 @@ package com.weiter;
 
 import com.weiter.mixin.FrontendGpuDeviceAccessor;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vulkan.VulkanDevice;
 import java.util.Set;
 import org.lwjgl.opengl.EXTMemoryObject;
 import org.lwjgl.opengl.GL45C;

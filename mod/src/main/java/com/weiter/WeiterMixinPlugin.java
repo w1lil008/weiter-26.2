@@ -30,7 +30,7 @@ import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
  */
 public class WeiterMixinPlugin implements IMixinConfigPlugin {
 
-    private static final String VULKAN_BACKEND = "com/mojang/renderpearl/backend/vulkan/VulkanBackend";
+    private static final String VULKAN_BACKEND = "com/mojang/blaze3d/vulkan/VulkanBackend";
 
     @Override
     public void onLoad(String mixinPackage) {

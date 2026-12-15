@@ -1,7 +1,7 @@
 package com.weiter.mixin;
 
 import com.weiter.VoxyFrame;
-import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
+import com.mojang.blaze3d.vulkan.VulkanCommandEncoder;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;

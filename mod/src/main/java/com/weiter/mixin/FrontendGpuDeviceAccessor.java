@@ -1,11 +1,11 @@
 package com.weiter.mixin;
 
-import com.mojang.renderpearl.backend.api.GpuDeviceBackend;
-import com.mojang.renderpearl.frontend.FrontendGpuDevice;
+import com.mojang.blaze3d.systems.GpuDeviceBackend;
+import com.mojang.blaze3d.systems.GpuDevice;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Accessor;
 
-@Mixin(FrontendGpuDevice.class)
+@Mixin(GpuDevice.class)
 public interface FrontendGpuDeviceAccessor {
 
     @Accessor("backend")

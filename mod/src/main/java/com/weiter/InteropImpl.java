@@ -1,7 +1,7 @@
 package com.weiter;
 
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.vulkan.VulkanDevice;
 import java.util.Set;
 import org.lwjgl.opengl.GLCapabilities;
 import org.lwjgl.system.MemoryStack;

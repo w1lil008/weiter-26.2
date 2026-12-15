@@ -2,27 +2,26 @@ package com.weiter;
 
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.api.GpuFormat;
-import com.mojang.renderpearl.api.commands.CommandEncoder;
-import com.mojang.renderpearl.api.commands.RenderPass;
-import com.mojang.renderpearl.api.pipeline.BindGroupLayout;
-import com.mojang.renderpearl.api.pipeline.BlendFactor;
-import com.mojang.renderpearl.api.pipeline.BlendFunction;
-import com.mojang.renderpearl.api.pipeline.ColorTargetState;
-import com.mojang.renderpearl.api.pipeline.CompareOp;
-import com.mojang.renderpearl.api.pipeline.CompiledRenderPipeline;
-import com.mojang.renderpearl.api.pipeline.DepthStencilState;
-import com.mojang.renderpearl.api.pipeline.PrimitiveTopology;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
-import com.mojang.renderpearl.api.pipeline.ShaderSource;
-import com.mojang.renderpearl.api.pipeline.ShaderType;
-import com.mojang.renderpearl.api.pipeline.UniformType;
-import com.mojang.renderpearl.api.textures.FilterMode;
-import com.mojang.renderpearl.api.textures.GpuSampler;
-import com.mojang.renderpearl.api.textures.GpuTexture;
-import com.mojang.renderpearl.api.textures.GpuTextureView;
-import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
+import com.mojang.blaze3d.GpuFormat;
+import com.mojang.blaze3d.systems.CommandEncoder;
+import com.mojang.blaze3d.systems.RenderPass;
+import com.mojang.blaze3d.pipeline.BindGroupLayout;
+import com.mojang.blaze3d.platform.BlendFactor;
+import com.mojang.blaze3d.pipeline.BlendFunction;
+import com.mojang.blaze3d.pipeline.ColorTargetState;
+import com.mojang.blaze3d.platform.CompareOp;
+import com.mojang.blaze3d.pipeline.DepthStencilState;
+import com.mojang.blaze3d.PrimitiveTopology;
+import com.mojang.blaze3d.pipeline.RenderPipeline;
+import com.mojang.blaze3d.shaders.ShaderSource;
+import com.mojang.blaze3d.shaders.ShaderType;
+import com.mojang.blaze3d.shaders.UniformType;
+import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.textures.GpuSampler;
+import com.mojang.blaze3d.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTextureView;
+import com.mojang.blaze3d.vulkan.VulkanCommandEncoder;
+import com.mojang.blaze3d.systems.CommandEncoder;
 import java.util.Optional;
 import java.util.OptionalDouble;
 import me.cortex.voxy.client.core.IVoxyRenderSystemHolder;
@@ -102,22 +101,13 @@ public final class VoxyFrame {
 
     private static final ShaderSource SHADERS = new ShaderSource() {
         @Override
-        public String getShader(Identifier id, ShaderType type) {
+        public String get(Identifier id, ShaderType type) {
             return switch (id.toString()) {
                 case NAMESPACE + ":fullscreen" -> VERTEX_SHADER;
                 case NAMESPACE + ":composite" -> COMPOSITE_SHADER;
                 case NAMESPACE + ":lightmap" -> LIGHTMAP_SHADER;
                 default -> PACK_SHADERS.get(id.toString());
             };
-        }
-
-        @Override
-        public CachedIncludeSource getInclude(Identifier id) {
-            return null;
-        }
-
-        @Override
-        public void close() {
         }
     };
 
@@ -135,9 +125,9 @@ public final class VoxyFrame {
     private static int frame;
     private static long lastRecreate;
     private static ImageSet current;
-    private static CompiledRenderPipeline compositePipeline;
+    private static RenderPipeline compositePipeline;
     private static GpuFormat compositeFormat;
-    private static CompiledRenderPipeline lightmapPipeline;
+    private static RenderPipeline lightmapPipeline;
     private static boolean failed;
     private static boolean loggedFirstFrame;
 
@@ -315,7 +305,7 @@ public final class VoxyFrame {
     /** Vulkan waits for {@link #glDone} before it reads the set (nothing to do on the AMD path, GL already finished). */
     private static void vulkanWaits(ImageSet set) {
         if (set.glDone != null) {
-            VulkanCommandEncoder vulkan = (VulkanCommandEncoder) ((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend();
+            VulkanCommandEncoder vulkan = (VulkanCommandEncoder) ((com.weiter.mixin.CommandEncoderAccessor) RenderSystem.getDevice().createCommandEncoder()).weiter$backend();
             vulkan.waitSemaphore(set.glDone[0], 0L, ALL_COMMANDS);
         }
     }
@@ -332,11 +322,28 @@ public final class VoxyFrame {
     }
 
     /** Called right before the game opens its opaque world pass on {@code main}. */
+    /** 26.2: the main pass's target, kept until Sodium's opaque draw (SodiumWorldRendererMixin) runs the LODs. */
+    private static RenderTarget pendingMain;
+
+    public static void mainTargetForFrame(RenderTarget main) {
+        pendingMain = main;
+    }
+
+    public static void beforeOpaquePassPending() {
+        RenderTarget main = pendingMain;
+        pendingMain = null;
+        if (main != null) {
+            beforeOpaquePass(main);
+        }
+    }
+
     public static void beforeOpaquePass(RenderTarget main) {
         // Only this frame's LODs count: without a new set (Voxy switched off in its settings, nothing drawn) the
         // pack's vxDepthTex reads far, else it shaded last frame's LOD depth over the sky.
         packReadSet = null;
-        if (failed || !GlContext.ready() || projection == null) {
+        // fog: Sodium's setupTerrain may not have run yet on the first frames after a join (26.2), and Voxy's
+        // viewport reads it unchecked.
+        if (failed || !GlContext.ready() || projection == null || fog == null) {
             return;
         }
         VoxyRenderSystem system = IVoxyRenderSystemHolder.getNullable();
@@ -410,18 +417,18 @@ public final class VoxyFrame {
         GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
         try (RenderPass pass = encoder.createRenderPass(() -> "Voxy LODs", main.getColorTextureView(), Optional.empty(),
             main.getDepthTextureView(), OptionalDouble.empty())) {
-            pass.setPipeline(compositePipeline);
-            pass.setUniform("LodColor", set.color.view(), nearest);
-            pass.setUniform("LodDepth", set.depth.view(), nearest);
+            pass.setPipeline(compile(compositePipeline));
+            pass.bindTexture("LodColor", set.color.view(), nearest);
+            pass.bindTexture("LodDepth", set.depth.view(), nearest);
             pass.draw(3, 1, 0, 0);
         }
         try (RenderPass pass = encoder.createRenderPass(() -> "Voxy lightmap", set.lightmap.view(), Optional.empty())) {
-            pass.setPipeline(lightmapPipeline);
-            pass.setUniform("Lightmap", Minecraft.getInstance().gameRenderer.levelLightmap(), nearest);
+            pass.setPipeline(compile(lightmapPipeline));
+            pass.bindTexture("Lightmap", Minecraft.getInstance().gameRenderer.levelLightmap(), nearest);
             pass.draw(3, 1, 0, 0);
         }
         if (set.vkDone != null) {
-            ((VulkanCommandEncoder) ((FrontendCommandEncoder) encoder).backend()).signalSemaphore(set.vkDone[0], 0L, ALL_COMMANDS);
+            ((VulkanCommandEncoder) ((com.weiter.mixin.CommandEncoderAccessor) encoder).weiter$backend()).signalSemaphore(set.vkDone[0], 0L, ALL_COMMANDS);
             set.vkDonePending = true;
         }
         frame = (frame + 1) % SETS;
@@ -457,7 +464,7 @@ public final class VoxyFrame {
     private static int packSourceColour;
     private static int packSourceWidth;
     private static int packSourceHeight;
-    private static final java.util.Map<String, CompiledRenderPipeline> PACK_COMPOSITES = new java.util.HashMap<>();
+    private static final java.util.Map<String, RenderPipeline> PACK_COMPOSITES = new java.util.HashMap<>();
     private static GpuTexture farTexture;
     private static GpuTextureView farView;
 
@@ -637,29 +644,32 @@ public final class VoxyFrame {
         }
         // The pack sees the LOD depth only once their colours go in too, else it shades bare depth (grey outlines).
         packReadSet = set;
-        CompiledRenderPipeline pipeline = PACK_COMPOSITES.computeIfAbsent(formats.toString(), k -> packCompositePipeline(targets));
+        RenderPipeline pipeline = PACK_COMPOSITES.computeIfAbsent(formats.toString(), k -> packCompositePipeline(targets));
         GpuSampler nearest = RenderSystem.getSamplerCache().getClampToEdge(FilterMode.NEAREST);
-        com.mojang.renderpearl.api.commands.RenderPassDescriptor.Builder descriptor =
-            com.mojang.renderpearl.api.commands.RenderPassDescriptor.builder(() -> "Voxy LOD gbuffer");
+        com.mojang.blaze3d.systems.RenderPassDescriptor descriptor =
+            com.mojang.blaze3d.systems.RenderPassDescriptor.create(() -> "Voxy LOD gbuffer");
         for (GpuTextureView target : targets) {
             descriptor.withColorAttachment(target, Optional.empty());
         }
-        try (RenderPass pass = encoder.createRenderPass(descriptor.build())) {
-            pass.setPipeline(pipeline);
+        // 26.2's descriptor path needs an explicit render area (the view-based overloads fill it in).
+        descriptor.withRenderArea(new RenderPass.RenderArea(0, 0,
+            targets[0].getWidth(0), targets[0].getHeight(0)));
+        try (RenderPass pass = encoder.createRenderPass(descriptor)) {
+            pass.setPipeline(compile(pipeline));
             for (int i = 0; i < count; i++) {
-                pass.setUniform("LodTarget" + i, set.packTargets[i].view(), nearest);
+                pass.bindTexture("LodTarget" + i, set.packTargets[i].view(), nearest);
             }
-            pass.setUniform("LodOpaque", set.vxOpaque.view(), nearest);
-            pass.setUniform("LodTrans", set.vxTrans.view(), nearest);
-            pass.setUniform("SceneDepth", main.getDepthTextureView(), nearest);
+            pass.bindTexture("LodOpaque", set.vxOpaque.view(), nearest);
+            pass.bindTexture("LodTrans", set.vxTrans.view(), nearest);
+            pass.bindTexture("SceneDepth", main.getDepthTextureView(), nearest);
             pass.draw(3, 1, 0, 0);
         }
         if (!withLightmap) {
             return;
         }
         try (RenderPass pass = encoder.createRenderPass(() -> "Voxy lightmap", set.lightmap.view(), Optional.empty())) {
-            pass.setPipeline(lightmapPipeline);
-            pass.setUniform("Lightmap", Minecraft.getInstance().gameRenderer.levelLightmap(), nearest);
+            pass.setPipeline(compile(lightmapPipeline));
+            pass.bindTexture("Lightmap", Minecraft.getInstance().gameRenderer.levelLightmap(), nearest);
             pass.draw(3, 1, 0, 0);
         }
         pendingInputSet = set;
@@ -696,10 +706,10 @@ public final class VoxyFrame {
                 inputSources[i] = source.texture().getFormat();
             }
             GpuFormat format = set.packInputs[i].texture().getFormat();
-            CompiledRenderPipeline pipeline = PACK_COMPOSITES.computeIfAbsent("input " + format, k -> packInputPipeline(format));
+            RenderPipeline pipeline = PACK_COMPOSITES.computeIfAbsent("input " + format, k -> packInputPipeline(format));
             try (RenderPass pass = encoder.createRenderPass(() -> "Voxy pack input", set.packInputs[i].view(), Optional.empty())) {
-                pass.setPipeline(pipeline);
-                pass.setUniform("Source", source, nearest);
+                pass.setPipeline(compile(pipeline));
+                pass.bindTexture("Source", source, nearest);
                 pass.draw(3, 1, 0, 0);
             }
         }
@@ -744,7 +754,7 @@ public final class VoxyFrame {
         };
     }
 
-    private static CompiledRenderPipeline packInputPipeline(GpuFormat format) {
+    private static RenderPipeline packInputPipeline(GpuFormat format) {
         PACK_SHADERS.put(NAMESPACE + ":packinput", """
             #version 330
             #extension GL_ARB_separate_shader_objects : require
@@ -755,7 +765,7 @@ public final class VoxyFrame {
             }
             """);
         return compile(fullscreen("packinput", BindGroupLayout.builder()
-                .withUniform("Source", UniformType.COMBINED_IMAGE_SAMPLER).build())
+                .withSampler("Source").build())
             .withLocation(Identifier.fromNamespaceAndPath(NAMESPACE, "pipeline/packinput_" + format.name().toLowerCase(java.util.Locale.ROOT)))
             .withColorTargetState(0, new ColorTargetState(Optional.empty(), format, ColorTargetState.WRITE_ALL))
             .build());
@@ -766,7 +776,7 @@ public final class VoxyFrame {
         return index < current.packInputs.length ? current.packInputs[index].glTexture() : 0;
     }
 
-    private static CompiledRenderPipeline packCompositePipeline(GpuTextureView[] targets) {
+    private static RenderPipeline packCompositePipeline(GpuTextureView[] targets) {
         StringBuilder shader = new StringBuilder("""
             #version 330
             #extension GL_ARB_separate_shader_objects : require
@@ -778,11 +788,11 @@ public final class VoxyFrame {
         for (int i = 0; i < targets.length; i++) {
             shader.append("uniform sampler2D LodTarget").append(i).append(";\n");
             shader.append("layout(location = ").append(i).append(") out vec4 out").append(i).append(";\n");
-            layout.withUniform("LodTarget" + i, UniformType.COMBINED_IMAGE_SAMPLER);
+            layout.withSampler("LodTarget" + i);
         }
-        layout.withUniform("LodOpaque", UniformType.COMBINED_IMAGE_SAMPLER)
-            .withUniform("LodTrans", UniformType.COMBINED_IMAGE_SAMPLER)
-            .withUniform("SceneDepth", UniformType.COMBINED_IMAGE_SAMPLER);
+        layout.withSampler("LodOpaque")
+            .withSampler("LodTrans")
+            .withSampler("SceneDepth");
         shader.append("""
             void main() {
                 ivec2 p = ivec2(gl_FragCoord.xy);
@@ -832,7 +842,7 @@ public final class VoxyFrame {
     public static void beforeSubmit() {
         if (vkDoneAtSubmit && frameSet != null) {
             vkDoneAtSubmit = false;
-            VulkanCommandEncoder vulkan = (VulkanCommandEncoder) ((FrontendCommandEncoder) RenderSystem.getDevice().createCommandEncoder()).backend();
+            VulkanCommandEncoder vulkan = (VulkanCommandEncoder) ((com.weiter.mixin.CommandEncoderAccessor) RenderSystem.getDevice().createCommandEncoder()).weiter$backend();
             vulkan.signalSemaphore(frameSet.vkDone[0], 0L, ALL_COMMANDS);
             frameSet.vkDonePending = true;
         }
@@ -871,8 +881,8 @@ public final class VoxyFrame {
         if (compositePipeline == null || compositeFormat != targetFormat) {
             compositeFormat = targetFormat;
             RenderPipeline.Builder composite = fullscreen("composite",
-                BindGroupLayout.builder().withUniform("LodColor", UniformType.COMBINED_IMAGE_SAMPLER)
-                    .withUniform("LodDepth", UniformType.COMBINED_IMAGE_SAMPLER).build())
+                BindGroupLayout.builder().withSampler("LodColor")
+                    .withSampler("LodDepth").build())
                 .withShaderDefine("CLEAR_DEPTH", clearDepth())
                 .withColorTargetState(0, new ColorTargetState(
                     Optional.of(new BlendFunction(BlendFactor.ONE, BlendFactor.ONE_MINUS_SRC_ALPHA)), targetFormat,
@@ -882,7 +892,7 @@ public final class VoxyFrame {
         }
         if (lightmapPipeline == null) {
             RenderPipeline.Builder copy = fullscreen("lightmap",
-                BindGroupLayout.builder().withUniform("Lightmap", UniformType.COMBINED_IMAGE_SAMPLER).build())
+                BindGroupLayout.builder().withSampler("Lightmap").build())
                 .withColorTargetState(0, new ColorTargetState(Optional.empty(), GpuFormat.RGBA8_UNORM,
                     ColorTargetState.WRITE_ALL));
             lightmapPipeline = compile(copy.build());
@@ -899,7 +909,11 @@ public final class VoxyFrame {
             .withCull(false);
     }
 
-    private static CompiledRenderPipeline compile(RenderPipeline pipeline) {
-        return RenderSystem.getDevice().compilePipeline(pipeline, SHADERS, Runnable::run).join().finishCompile();
+    private static RenderPipeline compile(RenderPipeline pipeline) {
+        // 26.2: setPipeline takes the RenderPipeline; precompiling with our ShaderSource puts it in the device's cache.
+        // Called before every use: a resource reload clears that cache and the game would then compile it from its
+        // own shader source, which has none of ours ("Couldn't find source for weiter:fullscreen"). Cached: a map lookup.
+        RenderSystem.getDevice().precompilePipeline(pipeline, SHADERS);
+        return pipeline;
     }
 }

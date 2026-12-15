@@ -34,12 +34,19 @@ public final class VoxyPackUniforms {
         previousProjection.set(projection);
         previousViewProjection.set(viewProjection);
         modelView.set(viewport.modelView);
-        boolean reverse = viewport.properties.isReverseZ();
-        boolean zeroToOne = viewport.properties.isZero2One();
+        // Voxy 0.2.19: properties is private and Viewport has no near/far fields (0.2.20 has both).
+        var properties = ((com.weiter.mixin.ViewportAccessor) (Object) viewport).weiter$properties();
+        boolean reverse = properties.isReverseZ();
+        boolean zeroToOne = properties.isZero2One();
         unreverse(projection.set(viewport.projection), reverse, zeroToOne);
         unreverse(viewProjection.set(viewport.MVP), reverse, zeroToOne);
-        nearPlane = viewport.nearPlane;
-        farPlane = viewport.farPlane;
+        // unreverse() already gives GL's -1..1 depth for reverse-Z; a plain 0..1 projection is converted here for JOML.
+        Matrix4f gl = new Matrix4f(projection);
+        if (zeroToOne && !reverse) {
+            gl.m22(gl.m22() * 2.0F - gl.m23()).m32(gl.m32() * 2.0F - gl.m33());
+        }
+        nearPlane = gl.perspectiveNear();
+        farPlane = gl.perspectiveFar();
     }
 
     /** Frames Voxy drew so far (one image set each). */

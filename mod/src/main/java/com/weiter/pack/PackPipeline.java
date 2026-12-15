@@ -132,7 +132,8 @@ public final class PackPipeline {
             set(built, "useViewportDims", patch.useViewportDims());
             set(built, "deferTranslucency", false);
             set(built, "skipShaderDepthHackFix", patch.skipShaderDepthHackFix());
-            set(built, "useDynamicFarPlane", patch.useDynamicFarPlane());
+            // Voxy 0.2.19 has no dynamic far plane (added in 0.2.20): only set where the field exists.
+            setIfPresent(built, "useDynamicFarPlane", patch.useDynamicFarPlane());
             return built;
         } catch (ReflectiveOperationException e) {
             throw new IllegalStateException("Voxy's pack pipeline data can't be built", e);
@@ -239,10 +240,16 @@ public final class PackPipeline {
         return new IrisVoxyRenderPipelineData.StructLayout(total, layout.toString(), updater);
     }
 
+    /** Uniforms whose read threw (they read as zero), logged once each. */
+    private static final java.util.Set<UniformSource> FAILED_READS = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+
     private static void write(UniformSource source, UniformShape shape, WorldState world, Val val, long at) {
         try {
             source.read(world, val);
         } catch (RuntimeException e) {
+            if (FAILED_READS.add(source)) {
+                Weiter.LOGGER.warn("WEITER: uniform source {} threw, the pack's LOD code reads zero there", source, e);
+            }
             return;
         }
         switch (shape) {
@@ -588,6 +595,15 @@ public final class PackPipeline {
         }
         GL45C.glDeleteTextures(patchDepth);
         dummies.forEach(GL45C::glDeleteTextures);
+    }
+
+    private static void setIfPresent(Object target, String name, Object value) throws ReflectiveOperationException {
+        try {
+            IrisVoxyRenderPipelineData.class.getDeclaredField(name);
+        } catch (NoSuchFieldException e) {
+            return;
+        }
+        set(target, name, value);
     }
 
     private static void set(Object target, String name, Object value) throws ReflectiveOperationException {

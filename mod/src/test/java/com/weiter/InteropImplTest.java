@@ -3,7 +3,7 @@ package com.weiter;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.mojang.renderpearl.backend.vulkan.VulkanDevice;
+import com.mojang.blaze3d.vulkan.VulkanDevice;
 import java.lang.reflect.Method;
 import org.junit.jupiter.api.Test;
 

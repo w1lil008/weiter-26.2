@@ -7,6 +7,7 @@
   "client": [
     "DefaultChunkRendererMixin",
     "DownloadStreamMixin",
+    "CommandEncoderAccessor",
     "FrontendGpuDeviceAccessor",
     "GlPersistentMappedBufferMixin",
     "HiZBufferMixin",
@@ -26,7 +27,8 @@
     "TextureAtlasAccessor",
     "VoxyClientMixin",
     "VulkanCommandEncoderMixin",
-    "VulkanFeatureSetsMixin",
+    "VulkanBackendMixin",
+    "ViewportAccessor",
     "VulkanGpuTextureAccessor",
     "VulkanGpuTextureMixin",
     "vitrail.EngineDefinesMixin",

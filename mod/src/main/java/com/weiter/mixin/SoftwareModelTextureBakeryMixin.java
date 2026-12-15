@@ -2,7 +2,7 @@ package com.weiter.mixin;
 
 import com.weiter.AtlasReader;
 import com.weiter.Weiter;
-import com.mojang.renderpearl.api.textures.GpuTexture;
+import com.mojang.blaze3d.textures.GpuTexture;
 import me.cortex.voxy.client.core.model.bakery.SoftwareModelTextureBakery;
 import me.cortex.voxy.client.core.model.bakery.SoftwareRasterizer;
 import net.minecraft.client.Minecraft;

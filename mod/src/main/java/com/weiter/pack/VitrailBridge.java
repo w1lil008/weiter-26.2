@@ -1,6 +1,6 @@
 package com.weiter.pack;
 
-import com.mojang.renderpearl.api.textures.GpuTextureView;
+import com.mojang.blaze3d.textures.GpuTextureView;
 import dev.vitrail.pack.option.OptionValue;
 import dev.vitrail.render.PackChain;
 import dev.vitrail.render.PackValues;

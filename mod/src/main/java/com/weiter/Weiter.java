@@ -1,8 +1,8 @@
 package com.weiter;
 
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.renderpearl.backend.vulkan.VulkanCommandEncoder;
-import com.mojang.renderpearl.frontend.FrontendCommandEncoder;
+import com.mojang.blaze3d.vulkan.VulkanCommandEncoder;
+import com.mojang.blaze3d.systems.CommandEncoder;
 import net.fabricmc.api.ClientModInitializer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,8 +28,8 @@ public final class Weiter implements ClientModInitializer {
             if (RenderSystem.tryGetDevice() == null) {
                 return false;
             }
-            vulkan = RenderSystem.getDevice().createCommandEncoder() instanceof FrontendCommandEncoder frontend
-                && frontend.backend() instanceof VulkanCommandEncoder;
+            vulkan = RenderSystem.getDevice().createCommandEncoder() instanceof com.weiter.mixin.CommandEncoderAccessor frontend
+                && frontend.weiter$backend() instanceof VulkanCommandEncoder;
         }
         return vulkan;
     }

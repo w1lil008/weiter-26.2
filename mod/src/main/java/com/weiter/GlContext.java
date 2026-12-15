@@ -4,8 +4,7 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL45C;
 import org.lwjgl.opengl.GLCapabilities;
-import org.lwjgl.sdl.SDLError;
-import org.lwjgl.sdl.SDLVideo;
+import org.lwjgl.glfw.GLFW;
 
 /**
  * A hidden OpenGL 4.6 context for Voxy's own renderer, current on the render thread for the whole game.
@@ -36,22 +35,26 @@ public final class GlContext {
 
     /** Creates the context (main thread, after the game's window exists). False when OpenGL 4.6 or interop is missing. */
     public static boolean create() {
-        // The game's window is SDL's (Vulkan); this one is hidden and only carries the GL context.
-        SDLVideo.SDL_GL_ResetAttributes();
-        SDLVideo.SDL_GL_SetAttribute(SDLVideo.SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-        SDLVideo.SDL_GL_SetAttribute(SDLVideo.SDL_GL_CONTEXT_MINOR_VERSION, 6);
-        SDLVideo.SDL_GL_SetAttribute(SDLVideo.SDL_GL_CONTEXT_PROFILE_MASK, SDLVideo.SDL_GL_CONTEXT_PROFILE_CORE);
-        SDLVideo.SDL_GL_SetAttribute(SDLVideo.SDL_GL_CONTEXT_FLAGS, SDLVideo.SDL_GL_CONTEXT_FORWARD_COMPATIBLE_FLAG);
-        window = SDLVideo.SDL_CreateWindow("WEITER GL", 16, 16, SDLVideo.SDL_WINDOW_OPENGL | SDLVideo.SDL_WINDOW_HIDDEN);
-        context = window == 0L ? 0L : SDLVideo.SDL_GL_CreateContext(window);
-        SDLVideo.SDL_GL_ResetAttributes();
-        if (context == 0L) {
-            Weiter.LOGGER.error("WEITER: could not create an OpenGL 4.6 context ({}), Voxy stays off",
-                SDLError.SDL_GetError());
+        // 26.2: the game's window is GLFW's (Vulkan, no client API); this one is hidden and only carries the GL
+        // context. With Ixeris, glfwCreateWindow is forwarded to the main thread by Ixeris' own GLFW patch, while
+        // glfwMakeContextCurrent runs here, so the context is current on the render thread as Voxy needs.
+        GLFW.glfwDefaultWindowHints();
+        GLFW.glfwWindowHint(GLFW.GLFW_VISIBLE, GLFW.GLFW_FALSE);
+        GLFW.glfwWindowHint(GLFW.GLFW_CLIENT_API, GLFW.GLFW_OPENGL_API);
+        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_CREATION_API, GLFW.GLFW_NATIVE_CONTEXT_API);
+        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MAJOR, 4);
+        GLFW.glfwWindowHint(GLFW.GLFW_CONTEXT_VERSION_MINOR, 6);
+        GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_PROFILE, GLFW.GLFW_OPENGL_CORE_PROFILE);
+        GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_FORWARD_COMPAT, GLFW.GLFW_TRUE);
+        window = GLFW.glfwCreateWindow(16, 16, "WEITER GL", 0L, 0L);
+        GLFW.glfwDefaultWindowHints();
+        context = window;
+        if (window == 0L) {
+            Weiter.LOGGER.error("WEITER: could not create an OpenGL 4.6 context, Voxy stays off");
             destroy();
             return false;
         }
-        SDLVideo.SDL_GL_MakeCurrent(window, context);
+        GLFW.glfwMakeContextCurrent(window);
         GLCapabilities caps = GL.createCapabilities();
         if (!Interop.glSupported(caps)) {
             Weiter.LOGGER.error("WEITER: the OpenGL driver can't share memory with Vulkan, Voxy stays off");
@@ -86,15 +89,12 @@ public final class GlContext {
     }
 
     public static void destroy() {
-        if (context != 0L) {
-            SDLVideo.SDL_GL_MakeCurrent(window, 0L);
-            GL.setCapabilities(null);
-            SDLVideo.SDL_GL_DestroyContext(context);
-            context = 0L;
-        }
         if (window != 0L) {
-            SDLVideo.SDL_DestroyWindow(window);
+            GLFW.glfwMakeContextCurrent(0L);
+            GL.setCapabilities(null);
+            GLFW.glfwDestroyWindow(window);
             window = 0L;
+            context = 0L;
         }
         capabilities = null;
     }
